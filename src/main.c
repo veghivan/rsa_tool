@@ -1,10 +1,12 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 #include "debugmalloc.h"
 #include "menu.h"
 
 int main(int argc, char *argv[]) {
+    srand((unsigned int)time(NULL));
     if (argc == 1) {
         run_interactive_menu();
     } else {
