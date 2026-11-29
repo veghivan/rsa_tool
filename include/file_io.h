@@ -5,6 +5,7 @@
 #ifndef FILE_IO_H
 #define FILE_IO_H
 
+#include <stddef.h>
 #include <stdbool.h>
 #include "rsa.h"
 
@@ -42,5 +43,28 @@ bool load_public_key(const char *filename, rsa_public_key *out_pub);
  * @return false Fajl- vagy formatumhiba eseten.
  */
 bool load_private_key(const char *filename, rsa_private_key *out_priv);
+
+/**
+ * @brief Egyszeresen lancolt lista csomopontja titkositott/visszafejtendo blokkokhoz.
+ */
+typedef struct encrypted_block {
+    struct bn data;               // A blokk bignum erteke 
+    struct encrypted_block *next; //< Mutato a kovetkezo elemre 
+} encrypted_block;
+
+/**
+ * @brief Felszabaditja a teljes lancolt listat.
+ */
+void free_encrypted_list(encrypted_block *head);
+
+/**
+ * @brief Titkosit egy fajlt publikus kulccsal, lancolt lista hasznalataval.
+ */
+bool encrypt_file(const char *input_path, const char *output_path, const rsa_public_key *pub);
+
+/**
+ * @brief Visszafejt egy .enc fajlt privat kulccsal, lancolt lista hasznalataval.
+ */
+bool decrypt_file(const char *input_path, const char *output_path, const rsa_private_key *priv);
 
 #endif // FILE_IO_H

@@ -2,6 +2,7 @@
 #include <string.h>
 #include "file_io.h"
 #include "debugmalloc.h"
+#include "rsa.h"
 
 /* 256 bajtos bignum = max 512 hex karakter + sorvege + null terminator */
 #define HEX_BUF_SIZE ((BN_ARRAY_SIZE * WORD_SIZE * 2) + 16)
@@ -106,4 +107,197 @@ bool load_private_key(const char *filename, rsa_private_key *out_priv) {
     bool ok = read_bignum_line(fp, &out_priv->n) && read_bignum_line(fp, &out_priv->d);
     fclose(fp);
     return ok;
+}
+
+void free_encrypted_list(encrypted_block *head) {
+    encrypted_block *curr = head;
+    while (curr != NULL) {
+        encrypted_block *next = curr->next;
+        free(curr);
+        curr = next;
+    }
+}
+
+static bool append_block(encrypted_block **head, encrypted_block **tail, const struct bn *data) {
+    encrypted_block *node = (encrypted_block *)malloc(sizeof(encrypted_block));
+    if (node == NULL) {
+        return false;
+    }
+    node->data = *data;
+    node->next = NULL;
+
+    if (*head == NULL) {
+        *head = node;
+        *tail = node;
+    } else {
+        (*tail)->next = node;
+        *tail = node;
+    }
+    return true;
+}
+
+static void bytes_to_bignum(const unsigned char *buf, size_t len, struct bn *out) {
+    bignum_init(out);
+    for (size_t i = 0; i < len; i++) {
+        struct bn shifted, byte_bn, added;
+        bignum_lshift(out, &shifted, 8);
+        bignum_from_int(&byte_bn, buf[i]);
+        bignum_add(&shifted, &byte_bn, &added);
+        bignum_assign(out, &added);
+    }
+}
+
+static void bignum_to_bytes(const struct bn *in, unsigned char *buf, size_t len) {
+    struct bn tmp = *in;
+    for (size_t i = len; i > 0; i--) {
+        buf[i - 1] = (unsigned char)(tmp.array[0] & 0xFF);
+        struct bn shifted;
+        bignum_rshift(&tmp, &shifted, 8);
+        bignum_assign(&tmp, &shifted);
+    }
+}
+
+bool encrypt_file(const char *input_path, const char *output_path, const rsa_public_key *pub) {
+    if (input_path == NULL || output_path == NULL || pub == NULL) {
+        return false;
+    }
+
+    size_t block_size = rsa_get_block_size(&pub->n);
+    if (block_size == 0) {
+        return false;
+    }
+
+    FILE *fin = fopen(input_path, "rb");
+    if (fin == NULL) {
+        return false;
+    }
+
+    unsigned char *buf = (unsigned char *)malloc(block_size);
+    if (buf == NULL) {
+        fclose(fin);
+        return false;
+    }
+
+    encrypted_block *head = NULL;
+    encrypted_block *tail = NULL;
+    size_t total_size = 0;
+    bool ok = true;
+
+    struct bn n_copy = pub->n;
+    struct bn e_copy = pub->e;
+
+    size_t bytes_read;
+    while ((bytes_read = fread(buf, 1, block_size, fin)) > 0) {
+        total_size += bytes_read;
+        struct bn plain_bn, cipher_bn;
+        bytes_to_bignum(buf, bytes_read, &plain_bn);
+        rsa_pow_mod(&plain_bn, &e_copy, &n_copy, &cipher_bn);
+
+        if (!append_block(&head, &tail, &cipher_bn)) {
+            ok = false;
+            break;
+        }
+    }
+
+    free(buf);
+    fclose(fin);
+
+    if (!ok) {
+        free_encrypted_list(head);
+        return false;
+    }
+
+    FILE *fout = fopen(output_path, "w");
+    if (fout == NULL) {
+        free_encrypted_list(head);
+        return false;
+    }
+
+    if (fprintf(fout, "%zu\n", total_size) <= 0) {
+        ok = false;
+    }
+
+    for (encrypted_block *curr = head; ok && curr != NULL; curr = curr->next) {
+        if (!write_bignum_line(fout, &curr->data)) {
+            ok = false;
+        }
+    }
+
+    fclose(fout);
+    free_encrypted_list(head);
+    return ok;
+}
+
+bool decrypt_file(const char *input_path, const char *output_path, const rsa_private_key *priv) {
+    if (input_path == NULL || output_path == NULL || priv == NULL) {
+        return false;
+    }
+
+    size_t block_size = rsa_get_block_size(&priv->n);
+    if (block_size == 0) {
+        return false;
+    }
+
+    FILE *fin = fopen(input_path, "r");
+    if (fin == NULL) {
+        return false;
+    }
+
+    size_t original_size = 0;
+    if (fscanf(fin, "%zu", &original_size) != 1) {
+        fclose(fin);
+        return false;
+    }
+    int c;
+    while ((c = fgetc(fin)) != '\n' && c != EOF);
+
+    encrypted_block *head = NULL;
+    encrypted_block *tail = NULL;
+    struct bn block_bn;
+
+    while (read_bignum_line(fin, &block_bn)) {
+        if (!append_block(&head, &tail, &block_bn)) {
+            fclose(fin);
+            free_encrypted_list(head);
+            return false;
+        }
+    }
+    fclose(fin);
+
+    FILE *fout = fopen(output_path, "wb");
+    if (fout == NULL) {
+        free_encrypted_list(head);
+        return false;
+    }
+
+    unsigned char *buf = (unsigned char *)malloc(block_size);
+    if (buf == NULL) {
+        fclose(fout);
+        free_encrypted_list(head);
+        return false;
+    }
+
+    struct bn n_copy = priv->n;
+    struct bn d_copy = priv->d;
+    size_t remaining = original_size;
+    bool ok = true;
+
+    for (encrypted_block *curr = head; curr != NULL && remaining > 0; curr = curr->next) {
+        struct bn plain_bn;
+        rsa_pow_mod(&curr->data, &d_copy, &n_copy, &plain_bn);
+
+        size_t chunk_len = (remaining < block_size) ? remaining : block_size;
+        bignum_to_bytes(&plain_bn, buf, chunk_len);
+
+        if (fwrite(buf, 1, chunk_len, fout) != chunk_len) {
+            ok = false;
+            break;
+        }
+        remaining -= chunk_len;
+    }
+
+    free(buf);
+    fclose(fout);
+    free_encrypted_list(head);
+    return ok && (remaining == 0);
 }

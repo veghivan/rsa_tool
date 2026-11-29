@@ -26,7 +26,7 @@ static void bignum_mod_inverse(struct bn *res, struct bn *a, struct bn *m);
 /**
  * @brief Modularis gyorshatvanyozas (res = base^exp % mod).
  */
-static void bignum_pow_mod(struct bn *base, struct bn *exp, struct bn *mod, struct bn *res);
+void rsa_pow_mod(struct bn *base, struct bn *exp, struct bn *mod, struct bn *res);
 
 /**
  * @brief Miller-Rabin primteszt algoritmusa.
@@ -88,7 +88,7 @@ void free_rsa_keypair(rsa_keypair *keypair) {
     }
 }
 
-static void bignum_pow_mod(struct bn *base, struct bn *exp, struct bn *mod, struct bn *res) {
+void rsa_pow_mod(struct bn *base, struct bn *exp, struct bn *mod, struct bn *res) {
     struct bn base_copy, exp_copy, res_tmp, mul_tmp, mod_tmp;
 
     bignum_mod(base, mod, &base_copy);
@@ -145,7 +145,7 @@ static bool miller_rabin(struct bn *n, int k) {
         if (bignum_cmp(&a, n) != SMALLER) continue;
 
         // x = a^d % n
-        bignum_pow_mod(&a, &d, n, &x);
+        rsa_pow_mod(&a, &d, n, &x);
 
         if (bignum_cmp(&x, &egy) == EQUAL || bignum_cmp(&x, &n_minus_1) == EQUAL) {
             continue;
@@ -262,4 +262,22 @@ static void bignum_mod_inverse(struct bn *res, struct bn *a, struct bn *m) {
     }
 
     bignum_assign(res, &t);
+}
+
+size_t rsa_get_block_size(const struct bn *n) {
+    int bits = 0;
+    for (int i = BN_ARRAY_SIZE - 1; i >= 0; --i) {
+        if (n->array[i] != 0) {
+            DTYPE val = n->array[i];
+            int highest_bit = 0;
+            while (val > 0) {
+                val >>= 1;
+                highest_bit++;
+            }
+            bits = i * (WORD_SIZE * 8) + highest_bit;
+            break;
+        }
+    }
+    if (bits <= 8) return 0;
+    return (size_t)((bits - 1) / 8);
 }
