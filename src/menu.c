@@ -68,8 +68,8 @@ void run_interactive_menu(void) {
 
                 char pub_file[256];
                 char priv_file[256];
-                read_line_with_default("Publikus kulcs fajlneve", "id_rsa.pub", pub_file, sizeof(pub_file));
-                read_line_with_default("Privat kulcs fajlneve", "id_rsa.priv", priv_file, sizeof(priv_file));
+                read_line_with_default("Publikus kulcs fajlneve", "rsa.pub", pub_file, sizeof(pub_file));
+                read_line_with_default("Privat kulcs fajlneve", "rsa.priv", priv_file, sizeof(priv_file));
 
                 rsa_keypair *keys = NULL;
 
@@ -96,7 +96,7 @@ void run_interactive_menu(void) {
                 char in_file[256];
                 char out_file[256];
 
-                read_line_with_default("Publikus kulcs fajlneve", "id_rsa.pub", pub_file, sizeof(pub_file));
+                read_line_with_default("Publikus kulcs fajlneve", "rsa.pub", pub_file, sizeof(pub_file));
                 read_line_with_default("Titkositando fajl neve", "teszt.txt", in_file, sizeof(in_file));
                 read_line_with_default("Kimeneti (.enc) fajl neve", "teszt.enc", out_file, sizeof(out_file));
 
@@ -121,7 +121,7 @@ void run_interactive_menu(void) {
                 char in_file[256];
                 char out_file[256];
 
-                read_line_with_default("Privat kulcs fajlneve", "id_rsa.priv", priv_file, sizeof(priv_file));
+                read_line_with_default("Privat kulcs fajlneve", "rsa.priv", priv_file, sizeof(priv_file));
                 read_line_with_default("Titkositott (.enc) fajl neve", "teszt.enc", in_file, sizeof(in_file));
                 read_line_with_default("Visszafejtett fajl neve", "teszt_dec.txt", out_file, sizeof(out_file));
 

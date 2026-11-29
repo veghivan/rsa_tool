@@ -158,22 +158,26 @@ static void bignum_to_bytes(const struct bn *in, unsigned char *buf, size_t len)
 }
 
 bool encrypt_file(const char *input_path, const char *output_path, const rsa_public_key *pub) {
-    if (input_path == NULL || output_path == NULL || pub == NULL) {
+    if (input_path == NULL || pub == NULL) {
+        fprintf(stderr, "[Hiba] Hianyzo bemeneti parameter a titkositashoz.\n");
         return false;
     }
 
     size_t block_size = rsa_get_block_size(&pub->n);
     if (block_size == 0) {
+        fprintf(stderr, "[Hiba] Ervenytelen vagy tul kicsi publikus kulcs.\n");
         return false;
     }
 
     FILE *fin = fopen(input_path, "rb");
     if (fin == NULL) {
+        fprintf(stderr, "[Hiba] Nem sikerult megnyitni a bemeneti fajlt: %s\n", input_path);
         return false;
     }
 
     unsigned char *buf = (unsigned char *)malloc(block_size);
     if (buf == NULL) {
+        fprintf(stderr, "[Hiba] Memoriafoglalasi hiba a titkositas soran.\n");
         fclose(fin);
         return false;
     }
@@ -194,6 +198,7 @@ bool encrypt_file(const char *input_path, const char *output_path, const rsa_pub
         rsa_pow_mod(&plain_bn, &e_copy, &n_copy, &cipher_bn);
 
         if (!append_block(&head, &tail, &cipher_bn)) {
+            fprintf(stderr, "[Hiba] Memoriafoglalasi hiba a lancolt listanal.\n");
             ok = false;
             break;
         }
@@ -207,44 +212,53 @@ bool encrypt_file(const char *input_path, const char *output_path, const rsa_pub
         return false;
     }
 
-    FILE *fout = fopen(output_path, "w");
+    FILE *fout = (output_path != NULL) ? fopen(output_path, "w") : stdout;
     if (fout == NULL) {
+        fprintf(stderr, "[Hiba] Nem sikerult megnyitni a kimeneti fajlt irasra: %s\n", output_path);
         free_encrypted_list(head);
         return false;
     }
 
     if (fprintf(fout, "%zu\n", total_size) <= 0) {
+        fprintf(stderr, "[Hiba] Irasi hiba a kimeneti fejlecnel.\n");
         ok = false;
     }
 
     for (encrypted_block *curr = head; ok && curr != NULL; curr = curr->next) {
         if (!write_bignum_line(fout, &curr->data)) {
+            fprintf(stderr, "[Hiba] Irasi hiba a titkositott blokk kiirasakor.\n");
             ok = false;
         }
     }
 
-    fclose(fout);
+    if (output_path != NULL) {
+        fclose(fout);
+    }
     free_encrypted_list(head);
     return ok;
 }
 
 bool decrypt_file(const char *input_path, const char *output_path, const rsa_private_key *priv) {
-    if (input_path == NULL || output_path == NULL || priv == NULL) {
+    if (input_path == NULL || priv == NULL) {
+        fprintf(stderr, "[Hiba] Hianyzo bemeneti parameter a visszafejteshez.\n");
         return false;
     }
 
     size_t block_size = rsa_get_block_size(&priv->n);
     if (block_size == 0) {
+        fprintf(stderr, "[Hiba] Ervenytelen vagy tul kicsi privat kulcs.\n");
         return false;
     }
 
     FILE *fin = fopen(input_path, "r");
     if (fin == NULL) {
+        fprintf(stderr, "[Hiba] Nem sikerult megnyitni a titkositott fajlt: %s\n", input_path);
         return false;
     }
 
     size_t original_size = 0;
     if (fscanf(fin, "%zu", &original_size) != 1) {
+        fprintf(stderr, "[Hiba] Serult vagy ervenytelen .enc fejlec: %s\n", input_path);
         fclose(fin);
         return false;
     }
@@ -257,6 +271,7 @@ bool decrypt_file(const char *input_path, const char *output_path, const rsa_pri
 
     while (read_bignum_line(fin, &block_bn)) {
         if (!append_block(&head, &tail, &block_bn)) {
+            fprintf(stderr, "[Hiba] Memoriafoglalasi hiba a lancolt listanal.\n");
             fclose(fin);
             free_encrypted_list(head);
             return false;
@@ -264,15 +279,19 @@ bool decrypt_file(const char *input_path, const char *output_path, const rsa_pri
     }
     fclose(fin);
 
-    FILE *fout = fopen(output_path, "wb");
+    FILE *fout = (output_path != NULL) ? fopen(output_path, "wb") : stdout;
     if (fout == NULL) {
+        fprintf(stderr, "[Hiba] Nem sikerult megnyitni a kimeneti fajlt irasra: %s\n", output_path);
         free_encrypted_list(head);
         return false;
     }
 
     unsigned char *buf = (unsigned char *)malloc(block_size);
     if (buf == NULL) {
-        fclose(fout);
+        fprintf(stderr, "[Hiba] Memoriafoglalasi hiba a visszafejtes soran.\n");
+        if (output_path != NULL) {
+            fclose(fout);
+        }
         free_encrypted_list(head);
         return false;
     }
@@ -290,6 +309,7 @@ bool decrypt_file(const char *input_path, const char *output_path, const rsa_pri
         bignum_to_bytes(&plain_bn, buf, chunk_len);
 
         if (fwrite(buf, 1, chunk_len, fout) != chunk_len) {
+            fprintf(stderr, "[Hiba] Irasi hiba a visszafejtett adat kiirasakor.\n");
             ok = false;
             break;
         }
@@ -297,7 +317,14 @@ bool decrypt_file(const char *input_path, const char *output_path, const rsa_pri
     }
 
     free(buf);
-    fclose(fout);
+    if (output_path != NULL) {
+        fclose(fout);
+    }
     free_encrypted_list(head);
-    return ok && (remaining == 0);
+
+    if (ok && remaining != 0) {
+        fprintf(stderr, "[Hiba] Hianyos .enc fajl: kevesebb adatblokk volt a varhatonal.\n");
+        return false;
+    }
+    return ok;
 }
