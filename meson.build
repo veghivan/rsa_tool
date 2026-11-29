@@ -8,7 +8,8 @@ sources = [
   'src/main.c',
   'src/bn.c',
   'src/menu.c',
-  'src/rsa.c'
+  'src/rsa.c',
+  'src/file_io.c'
 ]
 
 executable('rsa_tool',
