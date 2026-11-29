@@ -53,11 +53,6 @@ typedef struct encrypted_block {
 } encrypted_block;
 
 /**
- * @brief Felszabaditja a teljes lancolt listat.
- */
-void free_encrypted_list(encrypted_block *head);
-
-/**
  * @brief Titkosit egy fajlt publikus kulccsal, lancolt lista hasznalataval.
  */
 bool encrypt_file(const char *input_path, const char *output_path, const rsa_public_key *pub);

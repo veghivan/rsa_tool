@@ -109,7 +109,10 @@ bool load_private_key(const char *filename, rsa_private_key *out_priv) {
     return ok;
 }
 
-void free_encrypted_list(encrypted_block *head) {
+/**
+ * @brief Felszabaditja a teljes lancolt listat.
+ */
+static void free_encrypted_list(encrypted_block *head) {
     encrypted_block *curr = head;
     while (curr != NULL) {
         encrypted_block *next = curr->next;

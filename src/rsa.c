@@ -137,7 +137,7 @@ static bool miller_rabin(struct bn *n, int k) {
         s++;
     }
 
-    int prime_bases[] = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29};
+    const int prime_bases[] = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29};
     int limit = (k > 10) ? 10 : k;
 
     for (int i = 0; i < limit; i++) {
@@ -190,7 +190,7 @@ static void generate_large_prime(struct bn *prime_out, int bits) {
         }
     }
 
-    int small_primes[] = {3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97};
+    const int small_primes[] = {3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97};
     int num_small_primes = (int)(sizeof(small_primes) / sizeof(small_primes[0]));
     struct bn sp_bn[24];
     for (int i = 0; i < num_small_primes; i++) {
