@@ -51,6 +51,10 @@ static bool write_bignum_line(FILE *fp, const struct bn *num) {
     /* bignum_to_string nem const pointert var a bn.h-ban, ezert masolunk */
     struct bn copy = *num;
     bignum_to_string(&copy, buf, BN_ARRAY_SIZE * WORD_SIZE * 2);
+    if (buf[0] == '\0') {
+        buf[0] = '0';
+        buf[1] = '\0';
+    }
     return fprintf(fp, "%s\n", buf) > 0;
 }
 
