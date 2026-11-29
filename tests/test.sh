@@ -17,6 +17,7 @@ echo "[OK] Szoveges fajl egyezik."
 
 echo "=== 3. Binaris fajl (null bajtokkal) ==="
 head -c 256 /dev/urandom > "$TMPDIR/bin.dat"
+head -c 64 /dev/zero >> "$TMPDIR/bin.dat"
 printf '\x00\x00\x41\x00\xff\x00\x00' >> "$TMPDIR/bin.dat"
 "$BIN" -e "$TMPDIR/rsa.pub" "$TMPDIR/bin.dat" "$TMPDIR/bin.enc"
 "$BIN" -d "$TMPDIR/rsa.priv" "$TMPDIR/bin.enc" "$TMPDIR/bin.dec"
